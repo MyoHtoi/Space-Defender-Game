@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Space Defender - 2x Power Up</title>
+    <style>
+        body { margin: 0; background: #0a0a0a; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; color: white; font-family: 'Courier New', Courier, monospace; }
+        canvas { border: 4px solid #444; background: #000; box-shadow: 0 0 30px rgba(0,255,0,0.1); }
+        .ui { position: absolute; top: 20px; text-align: center; width: 100%; pointer-events: none; }
+        .score-box { font-size: 28px; color: #fff; text-shadow: 2px 2px #000; }
+        #gameOverScreen { display: none; position: absolute; background: rgba(0,0,0,0.8); width: 100%; height: 100%; flex-direction: column; justify-content: center; align-items: center; }
+        button { padding: 10px 20px; font-size: 20px; cursor: pointer; background: #32CD32; border: none; color: black; font-weight: bold; margin-top: 20px; }
+    </style>
+</head>
+<body>
+    <div id="gameOverScreen">
+        <h1>GAME OVER</h1>
+        <p id="finalScore"></p >
+        <button onclick="resetGame()">RESTART</button>
+    </div>
+
+    <div class="ui">
+        <div class="score-box">Current Score: <span id="scoreText">0</span></div>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('scoreText');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const finalScoreText = document.getElementById('finalScore');
+
+        canvas.width = 450;
+        canvas.height = 650;
+
+        // Game State
+        let score, player, bullets, enemies, powerUps, keys, isGameOver, hasDoubleShot, speedMultiplier, powerUpSpawned;
+
+        function init() {
+            score = 0;
+            isGameOver = false;
+            hasDoubleShot = false;
+            speedMultiplier = 1;
+            powerUpSpawned = false;
+            player = { x: 205, y: 580, w: 40, h: 25, speed: 8 };
+            bullets = [];
+            enemies = [];
+            powerUps = [];
+            keys = {};
+            scoreDisplay.innerText = score;
+            gameOverScreen.style.display = 'none';
+        }
+
+        window.addEventListener('keydown', e => keys[e.code] = true);
+        window.addEventListener('keyup', e => keys[e.code] = false);
+
+        function spawnObjects() {
+            if (isGameOver) return;
+            
+            // Spawn Enemies (Red Blocks)
+            enemies.push({ 
+                x: Math.random() * (canvas.width - 30), 
+                y: -30, w: 30, h: 30, 
+                speed: (2 + Math.random() * 2) * speedMultiplier 
+            });
+
+            // Spawn 2x PowerUp (Green Block) - Only once per game
+            if (!powerUpSpawned && score >= 50 && Math.random() > 0.8) {
+                powerUps.push({ x: Math.random() * (canvas.width - 35), y: -35, w: 35, h: 35, speed: 2 * speedMultiplier });
+                powerUpSpawned = true;
+            }
+        }
+        setInterval(spawnObjects, 1000);
+
+        function update() {
+            if (isGameOver) return;
+
+            if (keys['ArrowLeft'] && player.x > 0) player.x -= player.speed;
+            if (keys['ArrowRight'] && player.x < canvas.width - player.w) player.x += player.speed;
+
+            // Shooting
+            if (Date.now() % 150 < 20) {
+                if (hasDoubleShot) {
+                    bullets.push({ x: player.x + 5, y: player.y, w: 4, h: 12 });
+                    bullets.push({ x: player.x + player.w - 9, y: player.y, w: 4, h: 12 });
+                } else {
+                    bullets.push({ x: player.x + (player.w / 2) - 2, y: player.y, w: 4, h: 12 });
+                }
+            }
+
+            bullets.forEach((b, i) => {
+                b.y -= 10;
+                if (b.y < 0) bullets.splice(i, 1);
+            });
+
+            // Enemies Logic
+            enemies.forEach((en, i) => {
+                en.y += en.speed;
+                // Collision with Player
+                if (rectIntersect(player, en)) endGame();
+
+                bullets.forEach((b, bi) => {
+                    if (rectIntersect(b, en)) {
+                        enemies.splice(i, 1);
+                        bullets.splice(bi, 1);
+                        score += 10;
+                        scoreDisplay.innerText = score;
+                    }
+                });
+                if (en.y > canvas.height) enemies.splice(i, 1);
+            });
+
+            // PowerUps (Green 2x) Logic
+            powerUps.forEach((p, i) => {
+                p.y += p.speed;
+                // Collision with Player (Game Over as requested)
+                if (rectIntersect(player, p)) endGame();
+
+                // Collision with Bullet (Collect Power)
+                bullets.forEach((b, bi) => {
+                    if (rectIntersect(b, p)) {
+                        powerUps.splice(i, 1);
+                        bullets.splice(bi, 1);
+                        hasDoubleShot = true;
+                        speedMultiplier = 1.5; // Speed up 1.5x
+                        score += 20;
+                        scoreDisplay.innerText = score;
+                    }
+                });
+            });
+        }
+
+        function rectIntersect(r1, r2) {
+            return r1.x < r2.x + r2.w && r1.x + r1.w > r2.x && r1.y < r2.y + r2.h && r1.y + r1.h > r2.y;
+        }
+
+        function endGame() {
+            isGameOver = true;
+            gameOverScreen.style.display = 'flex';
+            finalScoreText.innerText = "Score: " + score;
+        }
+
+        function resetGame() {
+            init();
+            draw();
+        }
+
+        function draw() {
+            if (isGameOver) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Player
+            ctx.fillStyle = '#00CCFF';
+            ctx.fillRect(player.x, player.y, player.w, player.h);
+
+            // Bullets
+            ctx.fillStyle = '#32CD32';
+            bullets.forEach(b => ctx.fillRect(b.x, b.y, b.w, b.h));
+
+            // Enemies (Red)
+            ctx.fillStyle = '#FF0000';
+            enemies.forEach(en => ctx.fillRect(en.x, en.y, en.w, en.h));
+
+            // PowerUp (Green 2x)
+            ctx.fillStyle = '#00FF00';
+            powerUps.forEach(p => {
+                ctx.fillRect(p.x, p.y, p.w, p.h);
+                ctx.fillStyle = 'black';
+                ctx.font = 'bold 16px Arial';
+                ctx.fillText('2x', p.x + 8, p.y + 22);
+                ctx.fillStyle = '#00FF00';
+            });
+
+            requestAnimationFrame(draw);
+            update();
+        }
+
+        init();
+        draw();
+    </script>
+</body>
+</html>
